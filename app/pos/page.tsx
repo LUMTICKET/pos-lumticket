@@ -206,6 +206,11 @@ function localDateKey(value: string | Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
+function numberProblem(phone: string | undefined) {
+  if (!phone) return "Your agent account has no transaction number. Ask Lumticket support to add your number.";
+  return `Your agent number ${phone} is not a complete mobile money number. Ask Lumticket support to correct it (example: +265 999 123 456).`;
+}
+
 export default function PosPage() {
   const router = useRouter();
   const [me, setMe] = useState<AgentMe | null>(null);
@@ -570,10 +575,10 @@ export default function PosPage() {
     if (!selectedSeats.length) return setError("Pick at least one seat.");
     if (!passengerName.trim()) return setError("Enter the passenger name.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
+    if (!payer) return setError(numberProblem(me?.agent.phone));
     const balanceNow = me?.balance ?? 0;
     if (busTotal > balanceNow) {
-      return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(busTotal)}. Ask admin to record funds for your number.`);
+      return setError(`Not enough balance for this sale of ${money(busTotal)}. Ask admin to record funds for your number.`);
     }
     setBusy(true);
     try {
@@ -608,10 +613,10 @@ export default function PosPage() {
     setError("");
     if (!passengerName.trim()) return setError("Enter the customer name.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
+    if (!payer) return setError(numberProblem(me?.agent.phone));
     const balanceNow = me?.balance ?? 0;
     if (eventTotal > balanceNow) {
-      return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(eventTotal)}. Ask admin to record funds for your number.`);
+      return setError(`Not enough balance for this sale of ${money(eventTotal)}. Ask admin to record funds for your number.`);
     }
     setBusy(true);
     try {
@@ -692,10 +697,10 @@ export default function PosPage() {
     if (!d.deliveryAddress.trim()) return setError("Enter the delivery address.");
     if (d.pickupType === "pickup" && !d.pickupAddress.trim()) return setError("Enter the pick-up address.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
+    if (!payer) return setError(numberProblem(me?.agent.phone));
     const balanceNow = me?.balance ?? 0;
     if (parcelQuote.total > balanceNow) {
-      return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(parcelQuote.total)}. Ask admin to record funds for your number.`);
+      return setError(`Not enough balance for this sale of ${money(parcelQuote.total)}. Ask admin to record funds for your number.`);
     }
     setBusy(true);
     try {
@@ -784,15 +789,6 @@ export default function PosPage() {
           <strong>POS</strong>
           <span className="counter">{me.agent.name}</span>
           <span className="counter">Agent number: {me.agent.phone || "—"}</span>
-          <span className="balance-chip">Balance: {balanceRevealed ? money(balance) : "••••••"}</span>
-          <button
-            className="btn ghost"
-            type="button"
-            aria-label={balanceRevealed ? "Hide balance" : "View balance"}
-            onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
-          >
-            {balanceRevealed ? "Hide" : "View"}
-          </button>
         </div>
         <nav className="pos-nav">
           <button
@@ -825,29 +821,12 @@ export default function PosPage() {
         {error ? <div className="banner error">{error}</div> : null}
         {tab === "sell" && !view && !pay && !agentPhone ? (
           <div className="banner error">
-            Your agent account has no transaction number. Ask Lumticket support to add your number before you sell.
+            {numberProblem(me.agent.phone)}
           </div>
         ) : null}
         {tab === "sell" && !view && !pay && agentPhone && balance <= 0 ? (
-          <div className="banner error">Your balance is {money(balance)}. Ask admin to record funds for your number to sell again.</div>
+          <div className="banner error">You have no balance left. Ask admin to record funds for your number to sell again.</div>
         ) : null}
-
-        <div className="card" style={{ marginBottom: 12 }}>
-          <div className="card-title">Counter</div>
-          <div className="muted small">Agent: {me.agent.name}</div>
-          <div className="muted small">Agent number: {me.agent.phone || "—"}</div>
-          <div className="btn-row" style={{ alignItems: "center" }}>
-            <span className="balance-chip">Balance: {balanceRevealed ? money(balance) : "••••••"}</span>
-            <button
-              className="btn ghost"
-              type="button"
-              aria-label={balanceRevealed ? "Hide balance" : "View balance"}
-              onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
-            >
-              {balanceRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
-            </button>
-          </div>
-        </div>
 
         {tab === "today" ? (
           <TodayPanel
@@ -1558,11 +1537,11 @@ export default function PosPage() {
                       </div>
                       <div className="line">
                         <span>Your balance</span>
-                        <strong>{money(balance)}</strong>
+                        <strong>{balanceRevealed ? money(balance) : "******"}</strong>
                       </div>
                       <div className="line">
                         <span>Balance after sale</span>
-                        <strong>{money(balance - currentSaleTotal)}</strong>
+                        <strong>{balanceRevealed ? money(balance - currentSaleTotal) : "******"}</strong>
                       </div>
                       {currentSaleTotal > balance ? (
                         <div className="banner error">Not enough balance. Ask admin to record funds for your number.</div>
@@ -1590,7 +1569,17 @@ export default function PosPage() {
                   </div>
                   <div className="line">
                     <span>Balance</span>
-                    <strong>{money(balance)}</strong>
+                    <strong style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                      {balanceRevealed ? money(balance) : "******"}
+                      <button
+                        type="button"
+                        aria-label={balanceRevealed ? "Hide balance" : "View balance"}
+                        onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
+                        style={{ background: "none", border: 0, padding: 4, cursor: "pointer", color: "inherit", display: "inline-flex" }}
+                      >
+                        {balanceRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </strong>
                   </div>
                 </div>
               </aside>
@@ -1619,6 +1608,7 @@ export default function PosPage() {
                   type="password"
                   value={balancePassword}
                   onChange={(e) => setBalancePassword(e.target.value)}
+                  onKeyDown={(e) => e.key === "Enter" && !balanceBusy && revealBalance()}
                   placeholder="Your password"
                   autoFocus
                 />
