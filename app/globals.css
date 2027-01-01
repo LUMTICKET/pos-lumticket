@@ -76,6 +76,14 @@ select {
   font-weight: 500;
   color: #e6ebf5;
 }
+.pos-header .balance-chip {
+  background: var(--gold);
+  color: var(--ink);
+  border-radius: 16px;
+  padding: 4px 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
 .pos-nav {
   display: flex;
   gap: 8px;

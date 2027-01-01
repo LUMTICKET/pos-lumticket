@@ -119,6 +119,20 @@ export async function apiBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
+/** Malawian mobile money number in the local format (0999123456 / 0888123456), or null. */
+export function normalizeMsisdn(phone: unknown): string | null {
+  const digits = String(phone ?? "").replace(/\D/g, "").replace(/^00/, "");
+  if (/^265[89]\d{8}$/.test(digits)) return `0${digits.slice(3)}`;
+  if (/^0[89]\d{8}$/.test(digits)) return digits;
+  if (/^[89]\d{8}$/.test(digits)) return `0${digits}`;
+  return null;
+}
+
+/** Mobile money network for a Malawian number: Airtel (098/099) or TNM (088/089). */
+export function networkForMsisdn(msisdn: string | null): "tnm" | "airtel" {
+  return msisdn && /^0(98|99)/.test(msisdn) ? "airtel" : "tnm";
+}
+
 export const money = (amount: number, currency = "MWK") =>
   `${currency} ${Math.round(amount).toLocaleString("en-US")}`;
 
