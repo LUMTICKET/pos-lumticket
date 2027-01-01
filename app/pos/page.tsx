@@ -255,6 +255,20 @@ export default function PosPage() {
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [salesLoading, setSalesLoading] = useState(false);
 
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const [cpCurrent, setCpCurrent] = useState("");
+  const [cpNew, setCpNew] = useState("");
+  const [cpConfirm, setCpConfirm] = useState("");
+  const [cpBusy, setCpBusy] = useState(false);
+  const [cpError, setCpError] = useState("");
+  const [cpNotice, setCpNotice] = useState("");
+
+  const [balanceRevealed, setBalanceRevealed] = useState(false);
+  const [balancePrompt, setBalancePrompt] = useState(false);
+  const [balancePassword, setBalancePassword] = useState("");
+  const [balanceBusy, setBalanceBusy] = useState(false);
+  const [balanceError, setBalanceError] = useState("");
+
   const releaseImages = useCallback(() => {
     imagesRef.current.forEach((url) => URL.revokeObjectURL(url));
     imagesRef.current = [];
@@ -351,6 +365,46 @@ export default function PosPage() {
       /* keep the balance already shown */
     }
   }, []);
+
+  async function handleChangePassword() {
+    setCpError("");
+    setCpNotice("");
+    if (!cpCurrent) return setCpError("Enter your current password.");
+    if (cpNew.length < 8) return setCpError("New password must be at least 8 characters.");
+    if (cpNew !== cpConfirm) return setCpError("The two passwords do not match.");
+    setCpBusy(true);
+    try {
+      await api("/api/auth/change-password", { method: "POST", body: { currentPassword: cpCurrent, newPassword: cpNew } });
+      setCpNotice("Password changed.");
+      setCpCurrent("");
+      setCpNew("");
+      setCpConfirm("");
+    } catch (err) {
+      setCpError(err instanceof Error ? err.message : "Could not change password.");
+    } finally {
+      setCpBusy(false);
+    }
+  }
+
+  async function revealBalance() {
+    setBalanceError("");
+    if (!balancePassword) return setBalanceError("Enter your password.");
+    setBalanceBusy(true);
+    try {
+      const res = await api<{ ok: boolean }>("/api/auth/verify-password", { method: "POST", body: { password: balancePassword } });
+      if (res.ok) {
+        setBalanceRevealed(true);
+        setBalancePrompt(false);
+        setBalancePassword("");
+      } else {
+        setBalanceError("Wrong password.");
+      }
+    } catch (err) {
+      setBalanceError(err instanceof Error ? err.message : "Could not verify password.");
+    } finally {
+      setBalanceBusy(false);
+    }
+  }
 
   const loadSales = useCallback(async () => {
     setSalesLoading(true);
@@ -721,7 +775,16 @@ export default function PosPage() {
           </div>
           <strong>POS · {counterLabel}</strong>
           <span className="counter">{me.agent.name}</span>
-          <span className="balance-chip">Balance: {money(balance)}</span>
+          <span className="balance-chip">Balance: {balanceRevealed ? money(balance) : "••••••"}</span>
+          {balanceRevealed ? (
+            <button className="btn ghost" type="button" onClick={() => setBalanceRevealed(false)}>
+              Hide
+            </button>
+          ) : (
+            <button className="btn ghost" type="button" onClick={() => setBalancePrompt(true)}>
+              View
+            </button>
+          )}
         </div>
         <nav className="pos-nav">
           <button
@@ -741,6 +804,9 @@ export default function PosPage() {
             }}
           >
             Today
+          </button>
+          <button type="button" onClick={() => setShowChangePassword((v) => !v)}>
+            Password
           </button>
           <button onClick={signOut}>Lock</button>
         </nav>
@@ -1506,6 +1572,82 @@ export default function PosPage() {
             </div>
           </>
         )}
+      {balancePrompt ? (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="card-title">View balance</div>
+          <div className="muted small">Enter your password to view your balance.</div>
+          <div className="grid-2">
+            <label className="field">
+              Password
+              <input
+                type="password"
+                value={balancePassword}
+                onChange={(e) => setBalancePassword(e.target.value)}
+                placeholder="Your password"
+              />
+            </label>
+          </div>
+          {balanceError ? <div className="banner error">{balanceError}</div> : null}
+          <div className="btn-row">
+            <button className="btn navy" type="button" disabled={balanceBusy} onClick={revealBalance}>
+              {balanceBusy ? "Checking…" : "View"}
+            </button>
+            <button
+              className="btn ghost"
+              type="button"
+              onClick={() => {
+                setBalancePrompt(false);
+                setBalancePassword("");
+                setBalanceError("");
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {showChangePassword ? (
+        <div className="card" style={{ marginTop: 12 }}>
+          <div className="card-title">Change password</div>
+          <div className="grid-2">
+            <label className="field">
+              Current password
+              <input type="password" value={cpCurrent} onChange={(e) => setCpCurrent(e.target.value)} />
+            </label>
+            <label className="field">
+              New password
+              <input type="password" value={cpNew} onChange={(e) => setCpNew(e.target.value)} />
+            </label>
+            <label className="field">
+              Confirm new password
+              <input type="password" value={cpConfirm} onChange={(e) => setCpConfirm(e.target.value)} />
+            </label>
+          </div>
+          {cpError ? <div className="banner error">{cpError}</div> : null}
+          {cpNotice ? <div className="banner ok">{cpNotice}</div> : null}
+          <div className="btn-row">
+            <button className="btn navy" type="button" disabled={cpBusy} onClick={handleChangePassword}>
+              {cpBusy ? "Saving…" : "Change password"}
+            </button>
+            <button
+              className="btn ghost"
+              type="button"
+              onClick={() => {
+                setShowChangePassword(false);
+                setCpCurrent("");
+                setCpNew("");
+                setCpConfirm("");
+                setCpError("");
+                setCpNotice("");
+              }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      ) : null}
+
       </main>
     </div>
   );
