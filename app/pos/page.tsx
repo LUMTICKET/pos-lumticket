@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Eye, EyeOff, Settings } from "lucide-react";
+import PosHeader from "@/components/PosHeader";
+import { Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, apiBlob, clearTokens, formatWhen, getToken, money, networkForMsisdn, normalizeMsisdn } from "@/lib/api";
 
@@ -174,20 +175,6 @@ const METHODS = [
   { value: "airtel", label: "Airtel Money" },
 ];
 
-const PARCEL_CATEGORY_OPTIONS = [
-  { value: "documents", label: "Documents" },
-  { value: "clothing", label: "Clothing" },
-  { value: "electronics", label: "Electronics" },
-  { value: "food", label: "Food" },
-  { value: "cosmetics", label: "Cosmetics" },
-  { value: "books", label: "Books" },
-  { value: "household", label: "Household" },
-  { value: "fragile", label: "Fragile" },
-  { value: "auto_parts", label: "Auto parts" },
-  { value: "medical_supplies", label: "Medical supplies" },
-  { value: "general_goods", label: "General goods" },
-];
-
 const methodLabel = (m: string) => METHODS.find((x) => x.value === m)?.label ?? m;
 
 function queryString(params: Record<string, string | undefined>) {
@@ -197,13 +184,6 @@ function queryString(params: Record<string, string | undefined>) {
   }
   const s = sp.toString();
   return s ? `?${s}` : "";
-}
-
-/** YYYY-MM-DD of a date in this computer's time zone (the same format as the date picker). */
-function localDateKey(value: string | Date) {
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function numberProblem(phone: string | undefined) {
@@ -219,15 +199,6 @@ export default function PosPage() {
   const [tab, setTab] = useState<"sell" | "today">("sell");
   const [category, setCategory] = useState<"buses" | "events" | "parcels">("buses");
 
-  const [busFrom, setBusFrom] = useState("");
-  const [busTo, setBusTo] = useState("");
-  const [busDate, setBusDate] = useState("");
-  const [eventQuery, setEventQuery] = useState("");
-  const [eventCity, setEventCity] = useState("");
-  const [eventDate, setEventDate] = useState("");
-  const [parcelFrom, setParcelFrom] = useState("");
-  const [parcelTo, setParcelTo] = useState("");
-  const [parcelCategory, setParcelCategory] = useState("");
   const [routes, setRoutes] = useState<RouteRow[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [parcelServices, setParcelServices] = useState<ParcelService[]>([]);
@@ -246,6 +217,9 @@ export default function PosPage() {
 
   const [passengerName, setPassengerName] = useState("");
   const [method, setMethod] = useState("tnm");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [cashStep, setCashStep] = useState(false);
+  const [cash, setCash] = useState("");
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -290,6 +264,10 @@ export default function PosPage() {
     releaseImages();
     router.replace("/login");
   }, [router, releaseImages]);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "today") setTab("today");
+  }, []);
 
   // Load the signed-in agent once.
   useEffect(() => {
@@ -512,6 +490,9 @@ export default function PosPage() {
     setSelectedTicketType(null);
     setQuantity(1);
     setPassengerName("");
+    setCustomerPhone("");
+    setCashStep(false);
+    setCash("");
     setMethod(networkForMsisdn(normalizeMsisdn(me?.agent.phone)));
     setError("");
     setNotice("");
@@ -589,6 +570,7 @@ export default function PosPage() {
           scheduleId: selectedSchedule.id,
           seats: selectedSeats,
           passengerName: passengerName.trim(),
+          customerPhone: customerPhone.trim() || undefined,
           method,
         },
       });
@@ -627,6 +609,7 @@ export default function PosPage() {
           ticketTypeId: selectedTicketType.id,
           quantity,
           passengerName: passengerName.trim(),
+          customerPhone: customerPhone.trim() || undefined,
           method,
         },
       });
@@ -742,6 +725,16 @@ export default function PosPage() {
     }
   }
 
+  function takeCash() {
+    setError("");
+    const d = parcelDraft;
+    if (selectedParcel) {
+      const needed = [d.senderName, d.senderPhone, d.recipientName, d.recipientPhone, d.origin, d.destination, d.category, d.deliveryAddress];
+      if (needed.some((v) => !v.trim())) return setError("Fill in the sender, recipient, towns, category and delivery address.");
+    } else if (!passengerName.trim()) return setError("Enter the customer name.");
+    setCashStep(true);
+  }
+
   if (bootError) {
     return (
       <main className="pos-main">
@@ -769,7 +762,7 @@ export default function PosPage() {
   const counterLabel = me.agent.channelName || me.agent.city || me.agent.name;
   const balance = me.balance ?? 0;
   const agentPhone = normalizeMsisdn(me.agent.phone);
-  const visibleSchedules = busDate ? schedules.filter((s) => localDateKey(s.departureAt) === busDate) : schedules;
+  const visibleSchedules = schedules;
   const currentSaleTotal =
     selectedSchedule && seatsInfo
       ? busTotal
@@ -781,40 +774,11 @@ export default function PosPage() {
 
   return (
     <div>
-      <header className="pos-header">
-        <div className="brand">
-          <div className="logo">
-            Lum<span>ticket</span>
-          </div>
-          <strong>POS</strong>
-          <span className="counter">{me.agent.name}</span>
-          <span className="counter">Agent number: {me.agent.phone || "—"}</span>
-        </div>
-        <nav className="pos-nav">
-          <button
-            className={tab === "sell" ? "active" : ""}
-            onClick={() => {
-              setTab("sell");
-              refreshMe();
-            }}
-          >
-            Sell
-          </button>
-          <button
-            className={tab === "today" ? "active" : ""}
-            onClick={() => {
-              resetSale();
-              setTab("today");
-            }}
-          >
-            Today
-          </button>
-          <button type="button" onClick={() => router.push("/settings")}>
-            <Settings size={16} /> Settings
-          </button>
-          <button onClick={signOut}>Lock</button>
-        </nav>
-      </header>
+      <PosHeader
+        active={tab}
+        onSell={() => { setTab("sell"); refreshMe(); }}
+        onToday={() => { resetSale(); setTab("today"); }}
+      />
 
       <main className="pos-main">
         {notice ? <div className="banner ok">{notice}</div> : null}
@@ -831,6 +795,7 @@ export default function PosPage() {
         {tab === "today" ? (
           <TodayPanel
             sales={sales}
+            onEndShift={signOut}
             loading={salesLoading}
             onRefresh={loadSales}
             onOpen={(reference) => {
@@ -841,6 +806,7 @@ export default function PosPage() {
         ) : view ? (
           <TicketPanel
             view={view}
+            change={Number(cash) > 0 ? Number(cash) - view.info.amount : null}
             onPrint={() => window.print()}
             onDone={() => {
               resetSale();
@@ -866,137 +832,37 @@ export default function PosPage() {
         ) : (
           <>
             <div className="pills">
-              <button className={`pill ${category === "buses" ? "active" : ""}`} onClick={() => { setCategory("buses"); setError(""); }}>
+              <button className={`pill ${category === "buses" ? "active" : ""}`} onClick={() => { setCategory("buses"); setCashStep(false); setError(""); }}>
                 Buses
               </button>
-              <button className={`pill ${category === "events" ? "active" : ""}`} onClick={() => { setCategory("events"); setError(""); }}>
+              <button className={`pill ${category === "events" ? "active" : ""}`} onClick={() => { setCategory("events"); setCashStep(false); setError(""); }}>
                 Events
               </button>
-              <button className={`pill ${category === "parcels" ? "active" : ""}`} onClick={() => { setCategory("parcels"); setError(""); }}>
+              <button className={`pill ${category === "parcels" ? "active" : ""}`} onClick={() => { setCategory("parcels"); setCashStep(false); setError(""); }}>
                 Parcels
               </button>
             </div>
 
             <div className="row-split">
               <div className="col-main">
-                {category === "buses" ? (
-                  <form
-                    className="search-row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      loadRoutes({ origin: busFrom, destination: busTo, date: busDate });
-                    }}
-                  >
+                {cashStep ? (
+                  <div className="card">
+                    <div className="card-title">Take payment: cash</div>
                     <label className="field">
-                      From
-                      <input value={busFrom} onChange={(e) => setBusFrom(e.target.value)} placeholder="e.g. Blantyre" />
+                      Cash received (MWK)
+                      <input type="number" inputMode="numeric" min="0" autoFocus value={cash} onChange={(e) => setCash(e.target.value)} placeholder="Enter amount received" />
                     </label>
-                    <label className="field">
-                      To
-                      <input value={busTo} onChange={(e) => setBusTo(e.target.value)} placeholder="e.g. Lilongwe" />
-                    </label>
-                    <label className="field">
-                      Departure date
-                      <input type="date" value={busDate} onChange={(e) => setBusDate(e.target.value)} />
-                    </label>
-                    <button className="btn navy" type="submit" disabled={busy}>
-                      {busy ? "Searching…" : "Search buses"}
-                    </button>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => {
-                        setBusFrom("");
-                        setBusTo("");
-                        setBusDate("");
-                        loadRoutes();
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </form>
-                ) : category === "events" ? (
-                  <form
-                    className="search-row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      loadEvents({ q: eventQuery, city: eventCity, date: eventDate });
-                    }}
-                  >
-                    <label className="field">
-                      Event or venue
-                      <input value={eventQuery} onChange={(e) => setEventQuery(e.target.value)} placeholder="e.g. Concert, summit" />
-                    </label>
-                    <label className="field">
-                      Location
-                      <input value={eventCity} onChange={(e) => setEventCity(e.target.value)} placeholder="e.g. Lilongwe" />
-                    </label>
-                    <label className="field">
-                      Date
-                      <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
-                    </label>
-                    <button className="btn navy" type="submit" disabled={busy}>
-                      {busy ? "Searching…" : "Search events"}
-                    </button>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => {
-                        setEventQuery("");
-                        setEventCity("");
-                        setEventDate("");
-                        loadEvents();
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </form>
-                ) : (
-                  <form
-                    className="search-row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      loadParcels({ origin: parcelFrom, destination: parcelTo, category: parcelCategory });
-                    }}
-                  >
-                    <label className="field">
-                      Collect from
-                      <input value={parcelFrom} onChange={(e) => setParcelFrom(e.target.value)} placeholder="e.g. Blantyre" />
-                    </label>
-                    <label className="field">
-                      Deliver to
-                      <input value={parcelTo} onChange={(e) => setParcelTo(e.target.value)} placeholder="e.g. Lilongwe" />
-                    </label>
-                    <label className="field">
-                      Parcel category
-                      <select value={parcelCategory} onChange={(e) => setParcelCategory(e.target.value)}>
-                        <option value="">Any category</option>
-                        {PARCEL_CATEGORY_OPTIONS.map((c) => (
-                          <option key={c.value} value={c.value}>
-                            {c.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button className="btn navy" type="submit" disabled={busy}>
-                      {busy ? "Searching…" : "Find parcel services"}
-                    </button>
-                    <button
-                      className="btn ghost"
-                      type="button"
-                      onClick={() => {
-                        setParcelFrom("");
-                        setParcelTo("");
-                        setParcelCategory("");
-                        loadParcels();
-                      }}
-                    >
-                      Clear
-                    </button>
-                  </form>
-                )}
-
-                {category === "buses" ? (
+                    <div className="total">
+                      {Number(cash) >= currentSaleTotal ? `Change: ${money(Number(cash) - currentSaleTotal)}` : `Still to collect: ${money(currentSaleTotal - Number(cash))}`}
+                    </div>
+                    <div className="muted">
+                      After you confirm, approve the PIN prompt on your phone ({me.agent.phone || "no agent number"}). The customer does not need a phone.
+                    </div>
+                    <div className="btn-row">
+                      <button className="btn ghost" type="button" onClick={() => setCashStep(false)}>Back</button>
+                    </div>
+                  </div>
+                ) : category === "buses" ? (
                   selectedSchedule && seatsInfo ? (
                     <>
                       <div className="card">
@@ -1052,20 +918,9 @@ export default function PosPage() {
                             <input value={passengerName} onChange={(e) => setPassengerName(e.target.value)} placeholder="e.g. Mary Banda" />
                           </label>
                           <label className="field">
-                            Mobile money network
-                            <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                              {METHODS.map((m) => (
-                                <option key={m.value} value={m.value}>
-                                  {m.label}
-                                </option>
-                              ))}
-                            </select>
+                            Phone number (optional)
+                            <input inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Keypad phone is fine" />
                           </label>
-                        </div>
-                        <div className="muted small">
-                          Payment comes from your agent number <strong>{me.agent.phone || "—"}</strong> ({methodLabel(method)}). PayChangu
-                          sends a PIN prompt to your phone. The money goes to the operator&apos;s merchant account and the ticket is issued after
-                          the payment is confirmed.
                         </div>
                       </div>
                     </>
@@ -1073,7 +928,7 @@ export default function PosPage() {
                     <div className="grid-2">
                       {visibleSchedules.length === 0 && !busy ? (
                         <div className="muted">
-                          {busDate ? `No departures on ${busDate} for this route.` : "No upcoming departures for this route."}
+                          No upcoming departures for this route.
                         </div>
                       ) : null}
                       {visibleSchedules.map((s) => (
@@ -1237,25 +1092,6 @@ export default function PosPage() {
                         ) : null}
                       </div>
 
-                      <div className="card-title" style={{ marginTop: 12 }}>Payment</div>
-                      <div className="grid-2">
-                        <label className="field">
-                          Mobile money network
-                          <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                            {METHODS.map((m) => (
-                              <option key={m.value} value={m.value}>
-                                {m.label}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      <div className="muted small">
-                        The price comes from the courier service. Payment comes from your agent number <strong>{me.agent.phone || "—"}</strong> (
-                        {methodLabel(method)}). PayChangu sends a PIN prompt to your phone. The parcel ticket is issued after the payment is
-                        confirmed.
-                      </div>
-
                       <div className="btn-row">
                         <button
                           className="btn ghost"
@@ -1342,20 +1178,9 @@ export default function PosPage() {
                             <input value={passengerName} onChange={(e) => setPassengerName(e.target.value)} placeholder="e.g. Mary Banda" />
                           </label>
                           <label className="field">
-                            Mobile money network
-                            <select value={method} onChange={(e) => setMethod(e.target.value)}>
-                              {METHODS.map((m) => (
-                                <option key={m.value} value={m.value}>
-                                  {m.label}
-                                </option>
-                              ))}
-                            </select>
+                            Phone number (optional)
+                            <input inputMode="tel" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="Keypad phone is fine" />
                           </label>
-                        </div>
-                        <div className="muted small">
-                          Payment comes from your agent number <strong>{me.agent.phone || "—"}</strong> ({methodLabel(method)}). PayChangu
-                          sends a PIN prompt to your phone. The money goes to the organiser&apos;s merchant account and the ticket is issued after
-                          the payment is confirmed.
                         </div>
                       </>
                     ) : (
@@ -1423,8 +1248,8 @@ export default function PosPage() {
                         <strong>{money(selectedSchedule.price, selectedSchedule.currency)} each</strong>
                       </div>
                       <div className="total">{money(busTotal, selectedSchedule.currency)}</div>
-                      <button className="btn gold" type="button" disabled={busy || !selectedSeats.length || busTotal > balance} onClick={startBusSale}>
-                        {busy ? "Starting payment…" : "Take payment"}
+                      <button className="btn gold" type="button" disabled={busy || !selectedSeats.length || busTotal > balance || (cashStep && Number(cash) < busTotal)} onClick={cashStep ? startBusSale : takeCash}>
+                        {busy ? "Starting payment…" : cashStep ? "Confirm payment" : "Take payment"}
                       </button>
                       <button className="btn ghost" type="button" onClick={resetSale}>
                         Clear
@@ -1443,8 +1268,8 @@ export default function PosPage() {
                         </strong>
                       </div>
                       <div className="total">{money(eventTotal, selectedTicketType.currency)}</div>
-                      <button className="btn gold" type="button" disabled={busy || eventTotal > balance} onClick={startEventSale}>
-                        {busy ? "Starting payment…" : "Take payment"}
+                      <button className="btn gold" type="button" disabled={busy || eventTotal > balance || (cashStep && Number(cash) < eventTotal)} onClick={cashStep ? startEventSale : takeCash}>
+                        {busy ? "Starting payment…" : cashStep ? "Confirm payment" : "Take payment"}
                       </button>
                       <button className="btn ghost" type="button" onClick={resetSale}>
                         Clear
@@ -1510,10 +1335,10 @@ export default function PosPage() {
                       <button
                         className="btn gold"
                         type="button"
-                        disabled={busy || quoteBusy || !parcelQuote || parcelQuote.total > balance}
-                        onClick={startParcelSale}
+                        disabled={busy || quoteBusy || !parcelQuote || parcelQuote.total > balance || (cashStep && Number(cash) < parcelQuote.total)}
+                        onClick={cashStep ? startParcelSale : takeCash}
                       >
-                        {busy ? "Starting payment…" : "Take payment"}
+                        {busy ? "Starting payment…" : cashStep ? "Confirm payment" : "Take payment"}
                       </button>
                       {!parcelQuote ? <div className="muted small">Get the parcel price first.</div> : null}
                       <button className="btn ghost" type="button" onClick={resetSale}>
@@ -1532,7 +1357,7 @@ export default function PosPage() {
                   {currentSaleTotal > 0 ? (
                     <>
                       <div className="line">
-                        <span>Paid from</span>
+                        <span>Agent pays from</span>
                         <strong>{agentPhone ? `${agentPhone} · ${methodLabel(method)}` : "No agent number"}</strong>
                       </div>
                       <div className="line">
@@ -1658,7 +1483,7 @@ function PayPanel({
       <div className="card" style={{ maxWidth: 520, alignSelf: "center", width: "100%" }}>
         <div className="card-title">Payment not completed</div>
         <div className="banner error">{error || "The mobile money payment did not go through."}</div>
-        <div className="muted">No ticket was issued and no seat was sold. You can try again or clear the sale.</div>
+        <div className="muted">No ticket was issued and no seat was sold. Try again, or give the customer their cash back.</div>
         <div className="btn-row">
           <button className="btn gold" onClick={onRetry}>
             Try again
@@ -1712,7 +1537,9 @@ function TicketPanel({
   view,
   onPrint,
   onDone,
+  change,
 }: {
+  change: number | null;
   view: { info: TicketView; images: string[]; loading: boolean };
   onPrint: () => void;
   onDone: () => void;
@@ -1769,7 +1596,7 @@ function TicketPanel({
         <div className="card">
           <div className="card-title">Sale complete</div>
           <div className="banner ok">
-            Payment confirmed. Hand the printed {info.kind === "parcel" ? "parcel ticket" : "ticket"} to your customer.
+            Sale complete.{change !== null ? ` Change due ${money(change)}.` : ""} Hand the printed {info.kind === "parcel" ? "parcel ticket" : "ticket"} to your customer.
           </div>
           <button className="btn gold" onClick={onPrint} disabled={loading || images.length === 0}>
             Print ticket
@@ -1793,14 +1620,16 @@ function TodayPanel({
   loading,
   onRefresh,
   onOpen,
+  onEndShift,
 }: {
+  onEndShift: () => void;
   sales: SaleRow[];
   loading: boolean;
   onRefresh: () => void;
   onOpen: (reference: string) => void;
 }) {
   const paid = sales.filter((s) => s.status !== "cancelled");
-  const total = paid.reduce((sum, s) => sum + s.amount, 0);
+  const [counted, setCounted] = useState("");
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const today = paid.filter((s) => new Date(s.createdAt).getTime() >= startOfDay.getTime());
@@ -1808,22 +1637,14 @@ function TodayPanel({
 
   return (
     <>
-      <div className="grid-4">
+      <div className="grid-2">
         <div className="stat-card">
           <div className="label">Sales today</div>
           <div className="value">{today.length}</div>
         </div>
         <div className="stat-card">
-          <div className="label">Collected today</div>
+          <div className="label">Cash</div>
           <div className="value">{money(todayTotal)}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Recent sales</div>
-          <div className="value">{paid.length}</div>
-        </div>
-        <div className="stat-card">
-          <div className="label">Recent total</div>
-          <div className="value">{money(total)}</div>
         </div>
       </div>
 
@@ -1861,7 +1682,7 @@ function TodayPanel({
                   <strong style={{ fontWeight: 600 }}>{s.title}</strong>
                   {s.detail ? <div className="muted small">{s.detail}</div> : null}
                 </td>
-                <td>{s.paymentMethod ? methodLabel(s.paymentMethod) : "—"}</td>
+                <td>Cash</td>
                 <td>{money(s.amount, s.currency)}</td>
                 <td>
                   <span className={`badge ${s.status === "cancelled" || s.paymentStatus === "failed" ? "bad" : "ok"}`}>{s.status}</span>
@@ -1872,6 +1693,14 @@ function TodayPanel({
         </table>
       </div>
       <div className="muted small">Click a sale to view and print its ticket again.</div>
+      <div className="card">
+        <label className="field">
+          Cash counted (MWK)
+          <input type="number" min="0" value={counted} onChange={(e) => setCounted(e.target.value)} />
+        </label>
+        {counted ? <div className="line"><span>Difference from today&apos;s sales</span><strong>{money(Number(counted) - todayTotal)}</strong></div> : null}
+        <button className="btn navy" type="button" onClick={onEndShift}>End shift</button>
+      </div>
     </>
   );
 }

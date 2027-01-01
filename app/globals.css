@@ -598,3 +598,7 @@ table.list tr.clickable:hover td {
     page-break-inside: avoid;
   }
 }
+
+/* bus layout: two seats, aisle, two seats */
+.seat-grid { grid-template-columns: 46px 46px 20px 46px 46px; }
+.seat-grid .seat:nth-child(4n + 3) { grid-column-start: 4; }

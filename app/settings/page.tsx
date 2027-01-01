@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, clearTokens, getToken } from "@/lib/api";
+import PosHeader from "@/components/PosHeader";
 
 export default function SettingsPage() {
   const router = useRouter();
@@ -43,6 +44,8 @@ export default function SettingsPage() {
   }
 
   return (
+    <div>
+    <PosHeader active="settings" />
     <main className="pos-main">
       <div className="card">
         <div className="card-title">Settings</div>
@@ -83,5 +86,6 @@ export default function SettingsPage() {
         </button>
       </div>
     </main>
+    </div>
   );
 }
