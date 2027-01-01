@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Eye, EyeOff, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api, ApiError, apiBlob, clearTokens, formatWhen, getToken, money, networkForMsisdn, normalizeMsisdn } from "@/lib/api";
 
@@ -790,7 +791,7 @@ export default function PosPage() {
             aria-label={balanceRevealed ? "Hide balance" : "View balance"}
             onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
           >
-            {balanceRevealed ? "🙈" : "👁"}
+            {balanceRevealed ? "Hide" : "View"}
           </button>
         </div>
         <nav className="pos-nav">
@@ -813,7 +814,7 @@ export default function PosPage() {
             Today
           </button>
           <button type="button" onClick={() => router.push("/settings")}>
-            ⚙ Settings
+            <Settings size={16} /> Settings
           </button>
           <button onClick={signOut}>Lock</button>
         </nav>
@@ -830,6 +831,23 @@ export default function PosPage() {
         {tab === "sell" && !view && !pay && agentPhone && balance <= 0 ? (
           <div className="banner error">Your balance is {money(balance)}. Ask admin to record funds for your number to sell again.</div>
         ) : null}
+
+        <div className="card" style={{ marginBottom: 12 }}>
+          <div className="card-title">Counter</div>
+          <div className="muted small">Agent: {me.agent.name}</div>
+          <div className="muted small">Agent number: {me.agent.phone || "—"}</div>
+          <div className="btn-row" style={{ alignItems: "center" }}>
+            <span className="balance-chip">Balance: {balanceRevealed ? money(balance) : "••••••"}</span>
+            <button
+              className="btn ghost"
+              type="button"
+              aria-label={balanceRevealed ? "Hide balance" : "View balance"}
+              onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
+            >
+              {balanceRevealed ? <EyeOff size={16} /> : <Eye size={16} />}
+            </button>
+          </div>
+        </div>
 
         {tab === "today" ? (
           <TodayPanel
