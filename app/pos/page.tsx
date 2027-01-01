@@ -175,6 +175,20 @@ const METHODS = [
   { value: "airtel", label: "Airtel Money" },
 ];
 
+const PARCEL_CATEGORY_OPTIONS = [
+  { value: "documents", label: "Documents" },
+  { value: "clothing", label: "Clothing" },
+  { value: "electronics", label: "Electronics" },
+  { value: "food", label: "Food" },
+  { value: "cosmetics", label: "Cosmetics" },
+  { value: "books", label: "Books" },
+  { value: "household", label: "Household" },
+  { value: "fragile", label: "Fragile" },
+  { value: "auto_parts", label: "Auto parts" },
+  { value: "medical_supplies", label: "Medical supplies" },
+  { value: "general_goods", label: "General goods" },
+];
+
 const methodLabel = (m: string) => METHODS.find((x) => x.value === m)?.label ?? m;
 
 function queryString(params: Record<string, string | undefined>) {
@@ -184,6 +198,13 @@ function queryString(params: Record<string, string | undefined>) {
   }
   const s = sp.toString();
   return s ? `?${s}` : "";
+}
+
+/** YYYY-MM-DD of a date in this computer's time zone (the same format as the date picker). */
+function localDateKey(value: string | Date) {
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 function numberProblem(phone: string | undefined) {
@@ -216,6 +237,15 @@ export default function PosPage() {
   const [quantity, setQuantity] = useState(1);
 
   const [passengerName, setPassengerName] = useState("");
+  const [busFrom, setBusFrom] = useState("");
+  const [busTo, setBusTo] = useState("");
+  const [busDate, setBusDate] = useState("");
+  const [eventQuery, setEventQuery] = useState("");
+  const [eventCity, setEventCity] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [parcelFrom, setParcelFrom] = useState("");
+  const [parcelTo, setParcelTo] = useState("");
+  const [parcelCategory, setParcelCategory] = useState("");
   const [method, setMethod] = useState("tnm");
   const [customerPhone, setCustomerPhone] = useState("");
   const [cashStep, setCashStep] = useState(false);
@@ -762,7 +792,7 @@ export default function PosPage() {
   const counterLabel = me.agent.channelName || me.agent.city || me.agent.name;
   const balance = me.balance ?? 0;
   const agentPhone = normalizeMsisdn(me.agent.phone);
-  const visibleSchedules = schedules;
+  const visibleSchedules = busDate ? schedules.filter((s) => localDateKey(s.departureAt) === busDate) : schedules;
   const currentSaleTotal =
     selectedSchedule && seatsInfo
       ? busTotal
@@ -845,6 +875,128 @@ export default function PosPage() {
 
             <div className="row-split">
               <div className="col-main">
+                {cashStep ? null : (
+                  <>
+                {category === "buses" ? (
+                  <form
+                    className="search-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      loadRoutes({ origin: busFrom, destination: busTo, date: busDate });
+                    }}
+                  >
+                    <label className="field">
+                      From
+                      <input value={busFrom} onChange={(e) => setBusFrom(e.target.value)} placeholder="e.g. Blantyre" />
+                    </label>
+                    <label className="field">
+                      To
+                      <input value={busTo} onChange={(e) => setBusTo(e.target.value)} placeholder="e.g. Lilongwe" />
+                    </label>
+                    <label className="field">
+                      Departure date
+                      <input type="date" value={busDate} onChange={(e) => setBusDate(e.target.value)} />
+                    </label>
+                    <button className="btn navy" type="submit" disabled={busy}>
+                      {busy ? "Searching…" : "Search buses"}
+                    </button>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={() => {
+                        setBusFrom("");
+                        setBusTo("");
+                        setBusDate("");
+                        loadRoutes();
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </form>
+                ) : category === "events" ? (
+                  <form
+                    className="search-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      loadEvents({ q: eventQuery, city: eventCity, date: eventDate });
+                    }}
+                  >
+                    <label className="field">
+                      Event or venue
+                      <input value={eventQuery} onChange={(e) => setEventQuery(e.target.value)} placeholder="e.g. Concert, summit" />
+                    </label>
+                    <label className="field">
+                      Location
+                      <input value={eventCity} onChange={(e) => setEventCity(e.target.value)} placeholder="e.g. Lilongwe" />
+                    </label>
+                    <label className="field">
+                      Date
+                      <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+                    </label>
+                    <button className="btn navy" type="submit" disabled={busy}>
+                      {busy ? "Searching…" : "Search events"}
+                    </button>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={() => {
+                        setEventQuery("");
+                        setEventCity("");
+                        setEventDate("");
+                        loadEvents();
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </form>
+                ) : (
+                  <form
+                    className="search-row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      loadParcels({ origin: parcelFrom, destination: parcelTo, category: parcelCategory });
+                    }}
+                  >
+                    <label className="field">
+                      Collect from
+                      <input value={parcelFrom} onChange={(e) => setParcelFrom(e.target.value)} placeholder="e.g. Blantyre" />
+                    </label>
+                    <label className="field">
+                      Deliver to
+                      <input value={parcelTo} onChange={(e) => setParcelTo(e.target.value)} placeholder="e.g. Lilongwe" />
+                    </label>
+                    <label className="field">
+                      Parcel category
+                      <select value={parcelCategory} onChange={(e) => setParcelCategory(e.target.value)}>
+                        <option value="">Any category</option>
+                        {PARCEL_CATEGORY_OPTIONS.map((c) => (
+                          <option key={c.value} value={c.value}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button className="btn navy" type="submit" disabled={busy}>
+                      {busy ? "Searching…" : "Find parcel services"}
+                    </button>
+                    <button
+                      className="btn ghost"
+                      type="button"
+                      onClick={() => {
+                        setParcelFrom("");
+                        setParcelTo("");
+                        setParcelCategory("");
+                        loadParcels();
+                      }}
+                    >
+                      Clear
+                    </button>
+                  </form>
+                )}
+
+                  </>
+                )}
+
                 {cashStep ? (
                   <div className="card">
                     <div className="card-title">Take payment: cash</div>
@@ -928,7 +1080,7 @@ export default function PosPage() {
                     <div className="grid-2">
                       {visibleSchedules.length === 0 && !busy ? (
                         <div className="muted">
-                          No upcoming departures for this route.
+                          {busDate ? `No departures on ${busDate} for this route.` : "No upcoming departures for this route."}
                         </div>
                       ) : null}
                       {visibleSchedules.map((s) => (
@@ -1630,6 +1782,10 @@ function TodayPanel({
 }) {
   const paid = sales.filter((s) => s.status !== "cancelled");
   const [counted, setCounted] = useState("");
+  const [query, setQuery] = useState("");
+  const [kind, setKind] = useState("");
+  const q = query.trim().toLowerCase();
+  const shown = sales.filter((s) => (!kind || s.kind === kind) && `${s.reference} ${s.title} ${s.detail}`.toLowerCase().includes(q));
   const startOfDay = new Date();
   startOfDay.setHours(0, 0, 0, 0);
   const today = paid.filter((s) => new Date(s.createdAt).getTime() >= startOfDay.getTime());
@@ -1646,6 +1802,22 @@ function TodayPanel({
           <div className="label">Cash</div>
           <div className="value">{money(todayTotal)}</div>
         </div>
+      </div>
+
+      <div className="search-row">
+        <label className="field">
+          Search sales
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ticket number, name or trip" />
+        </label>
+        <label className="field">
+          Type
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">All</option>
+            <option value="bus">Bus</option>
+            <option value="event">Event</option>
+            <option value="parcel">Parcel</option>
+          </select>
+        </label>
       </div>
 
       <div className="table-wrap">
@@ -1667,14 +1839,14 @@ function TodayPanel({
             </tr>
           </thead>
           <tbody>
-            {sales.length === 0 ? (
+            {shown.length === 0 ? (
               <tr>
                 <td colSpan={6} className="muted">
-                  No sales yet. Complete a sale in Sell to see it here.
+                  {sales.length ? "No sales match your search." : "No sales yet. Complete a sale in Sell to see it here."}
                 </td>
               </tr>
             ) : null}
-            {sales.map((s) => (
+            {shown.map((s) => (
               <tr key={s.id} className="clickable" onClick={() => onOpen(s.reference)}>
                 <td>{new Date(s.createdAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</td>
                 <td>{s.reference}</td>
