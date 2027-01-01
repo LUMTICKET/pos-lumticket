@@ -406,6 +406,13 @@ export default function PosPage() {
     }
   }
 
+  // Hide the balance again 30 seconds after it is revealed.
+  useEffect(() => {
+    if (!balanceRevealed) return;
+    const timer = setTimeout(() => setBalanceRevealed(false), 30000);
+    return () => clearTimeout(timer);
+  }, [balanceRevealed]);
+
   const loadSales = useCallback(async () => {
     setSalesLoading(true);
     setError("");
@@ -562,7 +569,7 @@ export default function PosPage() {
     if (!selectedSeats.length) return setError("Pick at least one seat.");
     if (!passengerName.trim()) return setError("Enter the passenger name.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no mobile money number. Ask Lumticket support to add your number.");
+    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
     const balanceNow = me?.balance ?? 0;
     if (busTotal > balanceNow) {
       return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(busTotal)}. Ask admin to record funds for your number.`);
@@ -600,7 +607,7 @@ export default function PosPage() {
     setError("");
     if (!passengerName.trim()) return setError("Enter the customer name.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no mobile money number. Ask Lumticket support to add your number.");
+    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
     const balanceNow = me?.balance ?? 0;
     if (eventTotal > balanceNow) {
       return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(eventTotal)}. Ask admin to record funds for your number.`);
@@ -684,7 +691,7 @@ export default function PosPage() {
     if (!d.deliveryAddress.trim()) return setError("Enter the delivery address.");
     if (d.pickupType === "pickup" && !d.pickupAddress.trim()) return setError("Enter the pick-up address.");
     const payer = normalizeMsisdn(me?.agent.phone);
-    if (!payer) return setError("Your agent account has no mobile money number. Ask Lumticket support to add your number.");
+    if (!payer) return setError("Your agent account has no transaction number. Ask Lumticket support to add your number.");
     const balanceNow = me?.balance ?? 0;
     if (parcelQuote.total > balanceNow) {
       return setError(`Not enough balance. Your balance is ${money(balanceNow)} and this sale is ${money(parcelQuote.total)}. Ask admin to record funds for your number.`);
@@ -773,18 +780,18 @@ export default function PosPage() {
           <div className="logo">
             Lum<span>ticket</span>
           </div>
-          <strong>POS · {counterLabel}</strong>
+          <strong>POS</strong>
           <span className="counter">{me.agent.name}</span>
+          <span className="counter">Agent number: {me.agent.phone || "—"}</span>
           <span className="balance-chip">Balance: {balanceRevealed ? money(balance) : "••••••"}</span>
-          {balanceRevealed ? (
-            <button className="btn ghost" type="button" onClick={() => setBalanceRevealed(false)}>
-              Hide
-            </button>
-          ) : (
-            <button className="btn ghost" type="button" onClick={() => setBalancePrompt(true)}>
-              View
-            </button>
-          )}
+          <button
+            className="btn ghost"
+            type="button"
+            aria-label={balanceRevealed ? "Hide balance" : "View balance"}
+            onClick={() => (balanceRevealed ? setBalanceRevealed(false) : setBalancePrompt(true))}
+          >
+            {balanceRevealed ? "🙈" : "👁"}
+          </button>
         </div>
         <nav className="pos-nav">
           <button
@@ -805,8 +812,8 @@ export default function PosPage() {
           >
             Today
           </button>
-          <button type="button" onClick={() => setShowChangePassword((v) => !v)}>
-            Password
+          <button type="button" onClick={() => router.push("/settings")}>
+            ⚙ Settings
           </button>
           <button onClick={signOut}>Lock</button>
         </nav>
@@ -817,7 +824,7 @@ export default function PosPage() {
         {error ? <div className="banner error">{error}</div> : null}
         {tab === "sell" && !view && !pay && !agentPhone ? (
           <div className="banner error">
-            Your agent account has no mobile money number. Ask Lumticket support to add your number before you sell.
+            Your agent account has no transaction number. Ask Lumticket support to add your number before you sell.
           </div>
         ) : null}
         {tab === "sell" && !view && !pay && agentPhone && balance <= 0 ? (
@@ -1573,77 +1580,49 @@ export default function PosPage() {
           </>
         )}
       {balancePrompt ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          <div className="card-title">View balance</div>
-          <div className="muted small">Enter your password to view your balance.</div>
-          <div className="grid-2">
-            <label className="field">
-              Password
-              <input
-                type="password"
-                value={balancePassword}
-                onChange={(e) => setBalancePassword(e.target.value)}
-                placeholder="Your password"
-              />
-            </label>
-          </div>
-          {balanceError ? <div className="banner error">{balanceError}</div> : null}
-          <div className="btn-row">
-            <button className="btn navy" type="button" disabled={balanceBusy} onClick={revealBalance}>
-              {balanceBusy ? "Checking…" : "View"}
-            </button>
-            <button
-              className="btn ghost"
-              type="button"
-              onClick={() => {
-                setBalancePrompt(false);
-                setBalancePassword("");
-                setBalanceError("");
-              }}
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : null}
-
-      {showChangePassword ? (
-        <div className="card" style={{ marginTop: 12 }}>
-          <div className="card-title">Change password</div>
-          <div className="grid-2">
-            <label className="field">
-              Current password
-              <input type="password" value={cpCurrent} onChange={(e) => setCpCurrent(e.target.value)} />
-            </label>
-            <label className="field">
-              New password
-              <input type="password" value={cpNew} onChange={(e) => setCpNew(e.target.value)} />
-            </label>
-            <label className="field">
-              Confirm new password
-              <input type="password" value={cpConfirm} onChange={(e) => setCpConfirm(e.target.value)} />
-            </label>
-          </div>
-          {cpError ? <div className="banner error">{cpError}</div> : null}
-          {cpNotice ? <div className="banner ok">{cpNotice}</div> : null}
-          <div className="btn-row">
-            <button className="btn navy" type="button" disabled={cpBusy} onClick={handleChangePassword}>
-              {cpBusy ? "Saving…" : "Change password"}
-            </button>
-            <button
-              className="btn ghost"
-              type="button"
-              onClick={() => {
-                setShowChangePassword(false);
-                setCpCurrent("");
-                setCpNew("");
-                setCpConfirm("");
-                setCpError("");
-                setCpNotice("");
-              }}
-            >
-              Close
-            </button>
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 50,
+          }}
+        >
+          <div className="card" style={{ width: "min(420px, 92vw)" }}>
+            <div className="card-title">View balance</div>
+            <div className="muted small">Enter your password to view your balance for 30 seconds.</div>
+            <div className="grid-2">
+              <label className="field">
+                Password
+                <input
+                  type="password"
+                  value={balancePassword}
+                  onChange={(e) => setBalancePassword(e.target.value)}
+                  placeholder="Your password"
+                  autoFocus
+                />
+              </label>
+            </div>
+            {balanceError ? <div className="banner error">{balanceError}</div> : null}
+            <div className="btn-row">
+              <button className="btn navy" type="button" disabled={balanceBusy} onClick={revealBalance}>
+                {balanceBusy ? "Checking…" : "View"}
+              </button>
+              <button
+                className="btn ghost"
+                type="button"
+                onClick={() => {
+                  setBalancePrompt(false);
+                  setBalancePassword("");
+                  setBalanceError("");
+                }}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
